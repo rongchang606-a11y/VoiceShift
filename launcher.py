@@ -30,6 +30,10 @@ def address(prompt):
 
 def main():
     os.chdir(HERE)
+    os.environ["PYTHONUTF8"] = "1"
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     print("幻声 0.3 · 请在可信 Wi-Fi 中使用。不要分享配对码。")
     testing = "--test" in sys.argv
     fallback = HERE.parent

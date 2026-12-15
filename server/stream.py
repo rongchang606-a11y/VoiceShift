@@ -1,4 +1,5 @@
 """Single-client LAN audio processor for VoiceShift 0.3. No recordings."""
+
 import argparse
 import os
 from pathlib import Path
@@ -60,8 +61,10 @@ def session(sock, key, processor, block_ms, name):
         micros = min(2**32 - 1, int((time.perf_counter() - start) * 1e6))
         if y.shape != (size,) or not np.isfinite(y).all():
             raise ValueError("Invalid audio")
-        pcm = (np.clip(y, -.96, .96) * 32767).astype("<i2").tobytes()
-        sock.sendall(seal(cipher, context + b"O" + suffix, micros.to_bytes(4, "big") + pcm))
+        pcm = (np.clip(y, -0.96, 0.96) * 32767).astype("<i2").tobytes()
+        sock.sendall(
+            seal(cipher, context + b"O" + suffix, micros.to_bytes(4, "big") + pcm)
+        )
         seq += 1
 
 
@@ -69,8 +72,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", type=local, default="127.0.0.1")
     parser.add_argument("--phone", type=local, default="127.0.0.1")
-    parser.add_argument("--root", type=Path, help="Existing VoiceShift directory with rvc and models")
-    parser.add_argument("--model", type=Path, help="Trusted RVC checkpoint selected locally")
+    parser.add_argument(
+        "--root", type=Path, help="Existing VoiceShift directory with rvc and models"
+    )
+    parser.add_argument(
+        "--model", type=Path, help="Trusted RVC checkpoint selected locally"
+    )
     parser.add_argument("--block", type=int, choices=(60, 100, 160), default=100)
     args = parser.parse_args()
     if args.model:
@@ -84,6 +91,7 @@ def main():
         os.environ["APPLIO_CONFIG_FILE"] = str(Path("assets/config.json").resolve())
         block = args.block
         name = "RVC · " + model.stem
+
         def factory():
             return RVC(model, block * 48, 0)
     else:
@@ -91,7 +99,9 @@ def main():
     with socket.socket() as server:
         server.bind((args.bind, PORT))
         server.listen(1)
-        print(f"VoiceShift {name} | {args.bind}:{PORT} | peer {args.phone} | {block} ms")
+        print(
+            f"VoiceShift {name} | {args.bind}:{PORT} | peer {args.phone} | {block} ms"
+        )
         # Each new listener has fresh model state and a new key.
         while True:
             fx = factory()

@@ -4,6 +4,39 @@ import Network
 import SwiftUI
 import UIKit
 
+// A render callback must never wait for encryption, networking, UI or memory allocation.
+// When the consumer falls behind, discard old input instead of building up latency.
+private final class CaptureRing: @unchecked Sendable {
+    private let lock = NSLock()
+    private let capacity = 4800
+    private let data = UnsafeMutablePointer<Float>.allocate(capacity: 4800)
+    private var count = 0
+    private var overflows = 0
+
+    deinit { data.deallocate() }
+
+    func write(_ source: UnsafePointer<Float>, _ n: Int) {
+        guard n > 0, lock.try() else { return }
+        defer { lock.unlock() }
+        if count + n > capacity {
+            count = 0
+            overflows += 1
+        }
+        guard n <= capacity else { return }
+        data.advanced(by: count).update(from: source, count: n)
+        count += n
+    }
+
+    func drain() -> ([Float], Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        let result = (Array(UnsafeBufferPointer(start: data, count: count)), overflows)
+        count = 0
+        overflows = 0
+        return result
+    }
+}
+
 @MainActor
 final class Studio: ObservableObject {
     @Published var remote = false
@@ -33,7 +66,7 @@ final class Studio: ObservableObject {
     private var lastReply = 0.0
     private var recent = [Double]()
     private var jitter = 0.0
-    private var tap = false
+    private var feeder: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -137,19 +170,28 @@ final class Studio: ObservableObject {
                 player = node
                 graph.attach(node)
                 graph.connect(node, to: graph.mainMixerNode, format: mono)
-                let gate = DispatchSemaphore(value: 3)
-                input.installTap(onBus: 0, bufferSize: 480, format: format) { [weak self] buffer, _ in
-                    guard let p = buffer.floatChannelData?[0], gate.wait(timeout: .now()) == .success else { return }
-                    let stamp = ProcessInfo.processInfo.systemUptime
-                    let count = Int(buffer.frameLength)
-                    let copy = Array(UnsafeBufferPointer(start: p, count: count))
-                    Task { @MainActor in
-                        defer { gate.signal() }
+                let ring = CaptureRing()
+                let sink = AVAudioSinkNode { _, frames, list in
+                    let buffer = list.pointee.mBuffers
+                    if let source = buffer.mData, buffer.mDataByteSize / 4 >= frames {
+                        ring.write(source.assumingMemoryBound(to: Float.self), Int(frames))
+                    }
+                    return 0
+                }
+                graph.attach(sink)
+                graph.connect(input, to: sink, format: format)
+                feeder = Task { [weak self] in
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(nanoseconds: 5_000_000) } catch { return }
                         guard let self, self.epoch == id else { return }
-                        self.push(copy, id, stamp)
+                        let (chunk, lost) = ring.drain()
+                        if lost > 0 {
+                            self.samples.removeAll()
+                            self.drops += lost
+                        }
+                        if !chunk.isEmpty { self.push(chunk, id) }
                     }
                 }
-                tap = true
                 status = "电脑 · " + wire.label + " · \(wire.frames / 48) ms 分块"
             } else {
                 let unit = AVAudioUnitTimePitch()
@@ -165,9 +207,8 @@ final class Studio: ObservableObject {
         } catch { stop("音频启动失败 · " + error.localizedDescription) }
     }
 
-    private func push(_ chunk: [Float], _ id: UUID, _ stamp: Double) {
+    private func push(_ chunk: [Float], _ id: UUID) {
         guard let n = wire?.frames, n > 0 else { return }
-        guard now - stamp < 0.15 else { samples.removeAll(); drops += 1; return }
         let ints = chunk.map { Int16(max(-1, min(1, $0.isFinite ? $0 : 0)) * 32767).littleEndian }
         ints.withUnsafeBytes { samples.append(contentsOf: $0) }
         while samples.count >= n * 2 {
@@ -231,7 +272,8 @@ final class Studio: ObservableObject {
         link?.cancel()
         link = nil
         engine?.mainMixerNode.outputVolume = 0
-        if tap { engine?.inputNode.removeTap(onBus: 0); tap = false }
+        feeder?.cancel()
+        feeder = nil
         player?.stop()
         engine?.stop()
         engine = nil
