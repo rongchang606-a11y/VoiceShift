@@ -22,7 +22,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s tests -v
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify CryptoKit against the Python audio server
+        run: |
+          python3 -m pip install -r server/requirements.txt
+          swiftc ios/VoiceShiftLab/Wire.swift tests/WireCheck.swift -o "$RUNNER_TEMP/wire-check"
+          WIRE_CHECK="$RUNNER_TEMP/wire-check" python3 -m unittest discover -s tests -v
       - run: xcodebuild -version
       - name: Build unsigned simulator app
         run: >

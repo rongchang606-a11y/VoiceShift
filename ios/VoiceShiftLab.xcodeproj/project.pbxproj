@@ -13,6 +13,8 @@
 		4927E1592BB2331800C5517E /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4927E1582BB2331800C5517E /* Preview Assets.xcassets */; };
 		C412F0FB2CDAE554004D0428 /* CallAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C412F0FA2CDAE554004D0428 /* CallAudio.swift */; };
 		C412F0FF2CDAE72D004D0428 /* Probe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C412F0FE2CDAE72D004D0428 /* Probe.swift */; };
+		B212F0FF2CDAE72D004D0428 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B312F0FE2CDAE72D004D0428 /* Studio.swift */; };
+		B012F0FF2CDAE72D004D0428 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = B112F0FE2CDAE72D004D0428 /* Wire.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +28,8 @@
 		4927E1582BB2331800C5517E /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		C412F0FA2CDAE554004D0428 /* CallAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudio.swift; sourceTree = "<group>"; };
 		C412F0FE2CDAE72D004D0428 /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
+		B312F0FE2CDAE72D004D0428 /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		B112F0FE2CDAE72D004D0428 /* Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
 		E912DE5D8E3D7D9B5D6D339E /* SampleCode.xcconfig */ = {isa = PBXFileReference; name = SampleCode.xcconfig; path = Configuration/SampleCode.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -74,6 +78,8 @@
 				4927E1532BB2331600C5517E /* ContentView.swift */,
 				C412F0FA2CDAE554004D0428 /* CallAudio.swift */,
 				C412F0FE2CDAE72D004D0428 /* Probe.swift */,
+				B312F0FE2CDAE72D004D0428 /* Studio.swift */,
+				B112F0FE2CDAE72D004D0428 /* Wire.swift */,
 				4927E1552BB2331800C5517E /* Assets.xcassets */,
 				491E39A82CA5D10F008C2876 /* Info.plist */,
 				4927E1572BB2331800C5517E /* Preview Content */,
@@ -172,6 +178,8 @@
 				4927E1542BB2331600C5517E /* ContentView.swift in Sources */,
 				C412F0FB2CDAE554004D0428 /* CallAudio.swift in Sources */,
 				C412F0FF2CDAE72D004D0428 /* Probe.swift in Sources */,
+				B212F0FF2CDAE72D004D0428 /* Studio.swift in Sources */,
+				B012F0FF2CDAE72D004D0428 /* Wire.swift in Sources */,
 				4927E1522BB2331600C5517E /* VoiceShiftLabApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -327,7 +335,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2;
+				MARKETING_VERSION = 0.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.rongchang606.VoiceShiftLab";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -369,7 +377,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2;
+				MARKETING_VERSION = 0.3;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.rongchang606.VoiceShiftLab";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
