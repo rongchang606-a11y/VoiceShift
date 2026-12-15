@@ -30,6 +30,10 @@ jobs:
           python3 -m pip install -r server/requirements.txt
           swiftc ios/VoiceShiftLab/Wire.swift tests/WireCheck.swift -o "$RUNNER_TEMP/wire-check"
           WIRE_CHECK="$RUNNER_TEMP/wire-check" python3 -m unittest discover -s tests -v
+      - name: Compile and run the adaptive EQ on Core ML
+        run: |
+          swiftc -O ios/VoiceShiftLab/ToneControl.swift tests/ToneCheck.swift -o "$RUNNER_TEMP/tone-check"
+          "$RUNNER_TEMP/tone-check" ios/VoiceShiftLab/Tone.mlmodel
       - run: xcodebuild -version
       - name: Build unsigned simulator app
         run: >

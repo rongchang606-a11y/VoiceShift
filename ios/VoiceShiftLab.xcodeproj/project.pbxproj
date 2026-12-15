@@ -14,6 +14,9 @@
 		C412F0FB2CDAE554004D0428 /* CallAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C412F0FA2CDAE554004D0428 /* CallAudio.swift */; };
 		C412F0FF2CDAE72D004D0428 /* Probe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C412F0FE2CDAE72D004D0428 /* Probe.swift */; };
 		B212F0FF2CDAE72D004D0428 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B312F0FE2CDAE72D004D0428 /* Studio.swift */; };
+		D412F0FF2CDAE72D004D0428 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D512F0FE2CDAE72D004D0428 /* Pairing.swift */; };
+		D212F0FF2CDAE72D004D0428 /* Tone.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = D312F0FE2CDAE72D004D0428 /* Tone.mlmodel */; };
+		D012F0FF2CDAE72D004D0428 /* ToneControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = D112F0FE2CDAE72D004D0428 /* ToneControl.swift */; };
 		B012F0FF2CDAE72D004D0428 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = B112F0FE2CDAE72D004D0428 /* Wire.swift */; };
 /* End PBXBuildFile section */
 
@@ -29,6 +32,9 @@
 		C412F0FA2CDAE554004D0428 /* CallAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudio.swift; sourceTree = "<group>"; };
 		C412F0FE2CDAE72D004D0428 /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
 		B312F0FE2CDAE72D004D0428 /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		D512F0FE2CDAE72D004D0428 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		D312F0FE2CDAE72D004D0428 /* Tone.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = Tone.mlmodel; sourceTree = "<group>"; };
+		D112F0FE2CDAE72D004D0428 /* ToneControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToneControl.swift; sourceTree = "<group>"; };
 		B112F0FE2CDAE72D004D0428 /* Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
 		E912DE5D8E3D7D9B5D6D339E /* SampleCode.xcconfig */ = {isa = PBXFileReference; name = SampleCode.xcconfig; path = Configuration/SampleCode.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -79,6 +85,9 @@
 				C412F0FA2CDAE554004D0428 /* CallAudio.swift */,
 				C412F0FE2CDAE72D004D0428 /* Probe.swift */,
 				B312F0FE2CDAE72D004D0428 /* Studio.swift */,
+				D512F0FE2CDAE72D004D0428 /* Pairing.swift */,
+				D312F0FE2CDAE72D004D0428 /* Tone.mlmodel */,
+				D112F0FE2CDAE72D004D0428 /* ToneControl.swift */,
 				B112F0FE2CDAE72D004D0428 /* Wire.swift */,
 				4927E1552BB2331800C5517E /* Assets.xcassets */,
 				491E39A82CA5D10F008C2876 /* Info.plist */,
@@ -179,6 +188,9 @@
 				C412F0FB2CDAE554004D0428 /* CallAudio.swift in Sources */,
 				C412F0FF2CDAE72D004D0428 /* Probe.swift in Sources */,
 				B212F0FF2CDAE72D004D0428 /* Studio.swift in Sources */,
+				D412F0FF2CDAE72D004D0428 /* Pairing.swift in Sources */,
+				D212F0FF2CDAE72D004D0428 /* Tone.mlmodel in Sources */,
+				D012F0FF2CDAE72D004D0428 /* ToneControl.swift in Sources */,
 				B012F0FF2CDAE72D004D0428 /* Wire.swift in Sources */,
 				4927E1522BB2331600C5517E /* VoiceShiftLabApp.swift in Sources */,
 			);
@@ -335,7 +347,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3;
+				MARKETING_VERSION = 0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.rongchang606.VoiceShiftLab";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -377,7 +389,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3;
+				MARKETING_VERSION = 0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.rongchang606.VoiceShiftLab";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

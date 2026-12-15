@@ -40,6 +40,14 @@ private final class CaptureRing: @unchecked Sendable {
 @MainActor
 final class Studio: ObservableObject {
     @Published var remote = false
+    @Published var style = 0
+    @Published private(set) var mixing = false
+    @Published private(set) var remaining = 0
+    @Published private(set) var toneUpdates = 0
+    private weak var calls: CallAudio?
+    private var deadline: Task<Void, Never>?
+    private var toneTask: Task<Void, Never>?
+    private var toneTap = false
     @Published var host = ""
     @Published var code = ""
     @Published var pitch = 5 {
@@ -70,11 +78,24 @@ final class Studio: ObservableObject {
     private var watchdog: Task<Void, Never>?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    func start() async {
+    func start(_ calls: CallAudio, inject: Bool) async {
         guard !active else { return }
         let id = UUID()
         epoch = id
         active = true
+        self.calls = calls
+        toneUpdates = 0
+        if inject {
+            calls.refresh()
+            guard calls.available else { stop("当前通话无法混入，请先用主页对照测试"); return }
+            await calls.enable()
+            guard id == epoch else {
+                calls.stopAll()
+                return
+            }
+            mixing = calls.enabled
+            guard mixing, calls.available else { stop("未取得通话混入权限"); return }
+        }
         status = "检查麦克风权限…"
         stats = ""
         drops = 0
@@ -84,11 +105,7 @@ final class Studio: ObservableObject {
             stop("需要麦克风权限并保持应用在前台"); return
         }
         if !remote { beginAudio(id); return }
-        let parts = host.components(separatedBy: ".")
-        let ip = parts.compactMap { UInt8($0) }
-        guard ip.count == 4, ip.map({String($0)}) == parts,
-              ip[0] == 10 || (ip[0] == 192 && ip[1] == 168) ||
-              (ip[0] == 172 && (16...31).contains(ip[1])) else {
+        guard Pairing.isPrivate(host) else {
             stop("请输入电脑的局域网 IPv4 地址"); return
         }
         do { wire = try Wire(hex: code.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -149,11 +166,24 @@ final class Studio: ObservableObject {
 
     private func beginAudio(_ id: UUID) {
         do {
-            try audio.setCategory(.playAndRecord, mode: .default, options: [])
+            guard UIApplication.shared.applicationState == .active else {
+                stop("请在前台完成启动"); return
+            }
+            try audio.setCategory(.playAndRecord, mode: .default, options: mixing ? [.mixWithOthers] : [])
             try audio.setPreferredSampleRate(48000)
             try audio.setPreferredIOBufferDuration(0.01)
             try audio.setActive(true)
             ownsAudio = true
+            if mixing {
+                guard audio.isMicrophoneInjectionAvailable, calls?.enabled == true else {
+                    stop("激活麦克风后系统不再允许混入"); return
+                }
+                try audio.setPreferredMicrophoneInjectionMode(.spokenAudio)
+            } else {
+                if audio.preferredMicrophoneInjectionMode != .none {
+                    try audio.setPreferredMicrophoneInjectionMode(.none)
+                }
+            }
             guard audio.currentRoute.outputs.contains(where: { [.headphones, .usbAudio].contains($0.portType) })
             else { stop("请连接有线耳机或带耳机的 USB 音频接口，避免回授"); return }
             let graph = AVAudioEngine()
@@ -199,12 +229,79 @@ final class Studio: ObservableObject {
                 unit.pitch = Float(pitch * 100)
                 graph.attach(unit)
                 graph.connect(input, to: unit, format: format)
-                graph.connect(unit, to: graph.mainMixerNode, format: format)
+                if style == 0 {
+                    graph.connect(unit, to: graph.mainMixerNode, format: format)
+                } else {
+                    try attachTone(graph, input, unit, format, id)
+                }
                 status = "本地变调 · \(Int(format.sampleRate)) Hz"
             }
             try graph.start()
             player?.play()
+            if mixing {
+                remaining = 20
+                let end = now + 20
+                calls?.log("混入实验开始 · " + (remote ? "电脑" : "本地") + " · 音高 \(pitch) · 风格 \(style)")
+                deadline = Task { [weak self] in
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
+                        guard let self, self.epoch == id else { return }
+                        guard self.audio.isMicrophoneInjectionAvailable, self.calls?.enabled == true,
+                              self.audio.preferredMicrophoneInjectionMode == .spokenAudio else {
+                            self.stop("通话混入已不可用"); return
+                        }
+                        let left = Int(ceil(end-self.now))
+                        if left <= 0 { self.stop("20 秒实验结束，请记录对方反馈"); return }
+                        if self.remaining != left { self.remaining = left }
+                    }
+                }
+            }
         } catch { stop("音频启动失败 · " + error.localizedDescription) }
+    }
+
+    private func attachTone(_ graph: AVAudioEngine, _ input: AVAudioInputNode,
+                            _ unit: AVAudioUnitTimePitch, _ format: AVAudioFormat, _ id: UUID) throws {
+        guard format.sampleRate >= 22050, format.commonFormat == .pcmFormatFloat32,
+              !format.isInterleaved, let url = Bundle.main.url(forResource: "Tone", withExtension: "mlmodelc")
+        else { throw CocoaError(.fileReadUnsupportedScheme) }
+        let model = try ToneControl(compiledURL: url)
+        let eq = AVAudioUnitEQ(numberOfBands: 8)
+        eq.globalGain = -4
+        for (i, band) in eq.bands.enumerated() {
+            band.filterType = .parametric
+            band.frequency = Float(ToneControl.centers[i])
+            band.bandwidth = 1
+            band.gain = 0
+            band.bypass = false
+        }
+        graph.attach(eq)
+        graph.connect(unit, to: eq, format: format)
+        graph.connect(eq, to: graph.mainMixerNode, format: format)
+        let ring = CaptureRing()
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
+            let n = Int(buffer.frameLength)
+            if let ptr = buffer.floatChannelData?[0] {
+                let take = min(n, 4096)
+                ring.write(ptr.advanced(by: n - take), take)
+            }
+        }
+        toneTap = true
+        let rate = format.sampleRate
+        toneTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
+                guard let self, self.epoch == id else { return }
+                let (x, _) = ring.drain()
+                do {
+                    if let gains = try model.gains(x, rate: rate, style: self.style) {
+                        for (band, gain) in zip(eq.bands, gains) {
+                            band.gain = band.gain * 0.75 + gain * 0.25
+                        }
+                        self.toneUpdates += 1
+                    }
+                } catch { self.stop("Core ML 推理失败，已停止"); return }
+            }
+        }
     }
 
     private func push(_ chunk: [Float], _ id: UUID) {
@@ -272,6 +369,17 @@ final class Studio: ObservableObject {
         link?.cancel()
         link = nil
         engine?.mainMixerNode.outputVolume = 0
+        deadline?.cancel()
+        deadline = nil
+        toneTask?.cancel()
+        toneTask = nil
+        if toneTap { engine?.inputNode.removeTap(onBus: 0); toneTap = false }
+        if mixing {
+            calls?.stopAll()
+            calls?.log("混入实验停止 · \(message) · 丢弃 \(drops) · EQ 更新 \(toneUpdates)")
+        }
+        mixing = false
+        remaining = 0
         feeder?.cancel()
         feeder = nil
         player?.stop()
@@ -292,7 +400,10 @@ final class Studio: ObservableObject {
 }
 
 struct StudioView: View {
+    @ObservedObject var calls: CallAudio
     @StateObject private var studio = Studio()
+    @State private var scan = false
+    @State private var confirm = false
     @Environment(\.scenePhase) private var phase
     var body: some View {
         List {
@@ -302,22 +413,46 @@ struct StudioView: View {
                     Text("Windows 电脑").tag(true)
                 }.pickerStyle(.segmented).disabled(studio.active)
                 if studio.remote {
+                    Button("扫描电脑配对码", systemImage: "qrcode.viewfinder") { scan = true }
+                        .disabled(studio.active)
                     TextField("电脑 IPv4 地址", text: $studio.host)
                         .keyboardType(.decimalPad).disabled(studio.active)
                     SecureField("本次配对码", text: $studio.code)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(studio.active)
+                }
+                if !studio.remote {
+                    Picker("本地音色", selection: $studio.style) {
+                        Text("仅调音高").tag(0)
+                        Text("明亮 · Core ML").tag(1)
+                        Text("温暖 · Core ML").tag(-1)
+                    }.disabled(studio.active)
+                    if studio.style != 0 {
+                        Text("自适应均衡已更新 \(studio.toneUpdates) 次").font(.caption)
+                    }
                 }
                 Text(studio.status).font(.headline)
                 if !studio.stats.isEmpty {
                     Text(studio.stats).font(.footnote.monospacedDigit())
                     Text("主动丢弃 \(studio.drops) 块").font(.caption)
                 }
-                Button(studio.active ? "停止监听" : "开始耳机监听") {
+                Button(studio.active ? "停止所有音频" : "开始耳机监听") {
                     if studio.active { studio.stop() }
-                    else { Task { await studio.start() } }
+                    else { Task { await studio.start(calls, inject: false) } }
                 }.foregroundStyle(studio.active ? Color.red : Color.blue)
             } header: { Text("实时监听") } footer: {
                 Text(studio.remote ? "配对成功后将麦克风音频加密发送至电脑，音色模型由电脑端选择。往返含计算，不含采集和播放。" : "本地使用系统变调，不联网。请戴有线耳机，先调低音量。")
+            }
+            Section {
+                LabeledContent("目标场景", value: calls.target)
+                if studio.mixing {
+                    Text("正在尝试通话混入 · 剩余 \(studio.remaining) 秒").foregroundStyle(.orange)
+                } else {
+                    Button("尝试混入变声 · 20 秒") { confirm = true }
+                        .disabled(studio.active || !calls.available || calls.enabled || calls.requesting)
+                }
+                if !calls.available { Text("系统未报告可用通话，请先在主页验证。").font(.caption) }
+            } header: { Text("通话实验") } footer: {
+                Text("请告知对方并戴耳机。系统可能同时发送原声，或中断通话。可在实验开始后切回游戏。")
             }
             Section("预设与音高") {
                 Picker("预设", selection: $studio.pitch) {
@@ -329,14 +464,26 @@ struct StudioView: View {
                 Slider(value: $studio.gain, in: 0...0.6)
             }
             Section {
-                Text("仅在本页前台监听，不会向游戏或通话发送。退出后如需测试通话混入，请返回上一页。").font(.footnote)
+                Text("普通监听仅在前台运行。通话实验需单独确认，目标场景只是日志标签。").font(.footnote)
             }
         }
-        .navigationTitle("耳机试听")
+        .navigationTitle("实时变声")
+        .sheet(isPresented: $scan) {
+            PairSheet { result in studio.host = result.host; studio.code = result.key }
+        }
+        .confirmationDialog("对方可能同时听见原声和变声。仅在知情同伴的通话中测试。", isPresented: $confirm, titleVisibility: .visible) {
+            Button("开始 20 秒通话实验", role: .destructive) {
+                Task { await studio.start(calls, inject: true) }
+            }
+            Button("取消", role: .cancel) {}
+        }
         .scrollDismissesKeyboard(.interactively)
         .onDisappear { studio.stop() }
         .onChange(of: phase) { _, p in
-            if p == .background { studio.stop("已进入后台，停止监听") }
+            if p == .background && studio.active {
+                if studio.mixing && studio.remaining > 0 { calls.log("变声实验切入后台") }
+                else { studio.stop("已进入后台，停止监听") }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
             if studio.active, let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,

@@ -17,8 +17,8 @@ struct ContentView: View {
         NavigationStack {
             List {
                 Section {
-                    NavigationLink { StudioView() } label: {
-                        Label("实时变声 · 耳机试听", systemImage: "waveform")
+                    NavigationLink { StudioView(calls: audio) } label: {
+                        Label("实时变声 · 试听与通话实验", systemImage: "waveform")
                     }.disabled(audio.enabled || audio.capturing || audio.requesting)
                 } footer: {
                     if audio.enabled || audio.capturing { Text("先停止通话混入及采集，再进入试听。") }
