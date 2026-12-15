@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>幻声 · VoiceShift</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101118;color:#f3f5fa;font:15px/1.6 "Microsoft YaHei",sans-serif;--mint:#78efce}main{max-width:940px;margin:4vh auto;padding:20px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{margin-bottom:24px}b{font-size:24px;letter-spacing:1px}small,label,footer{color:#a3adc2;font-size:13px}em{color:var(--mint);font-style:normal}section{background:#1c1e29;border:1px solid #2d3140;padding:24px;border-radius:18px;margin:14px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}label{min-width:0;display:block}button,select{border:1px solid #383e51;color:#edf1ff;background:#272c3a;padding:11px 15px;border-radius:10px;font:inherit;cursor:pointer}select,input{width:100%;margin:8px 0 14px;accent-color:var(--mint)}select{font-size:14px}button:hover{border-color:var(--mint)}button:disabled,select:disabled{opacity:.55;cursor:default}#go{background:var(--mint);color:#10261f;font-weight:700;min-width:155px}#go.on{background:#ffb5a4}#bars{height:46px;display:flex;gap:3px;align-items:center;margin:20px 0}i{background:#3a4356;flex:1;border-radius:4px}.sub{font-size:13px;padding:6px 11px}#err{color:#ffb5a4;overflow-wrap:anywhere;white-space:pre-wrap}#status{font-size:23px}footer{padding:0 5px}#hint{color:var(--mint)}@media(max-width:640px){.grid{grid-template-columns:1fr}main{margin:0;padding:12px}section{padding:16px}}
+</style>
+<main><header><b><em>◖╹╻╹◗</em> 幻声 <small>VoiceShift 0.1</small></b><small id="gpu"></small></header>
+<section><div class="row"><div><strong id="status">待机</strong>　<small id="backend">本地音频</small></div><button disabled id="go">开始监听</button></div>
+<div id="bars" aria-label="输入电平"></div>
+<div class="row"><small>麦克风峰值　<em id="db">—</em></small><small>单块处理　<em id="ms">—</em></small><small>异常回调　<em id="drops">0</em></small><button class="sub" id="report">保存诊断</button></div>
+<div id="err" role="alert"></div><div id="note"></div></section>
+<section><div class="row"><strong>音频设备</strong><button class="sub" id="refresh">刷新列表</button></div><p><small>先戴耳机，调低音量。输入与输出使用同一接口，优先选择 WASAPI。</small></p>
+<div class="grid"><label>麦克风<select id="input"></select></label><label>耳机或虚拟声卡<select id="output"></select></label></div>
+<div class="row"><strong>音色</strong><button class="sub" id="folder">打开模型目录</button></div>
+<p id="hint"></p><div class="grid"><label>变声方式<select id="model"></select></label><label>AI 缓冲<select id="block"><option value="60">60 ms · 极速</option><option selected value="100">100 ms · 均衡</option><option value="160">160 ms · 稳定</option></select></label></div>
+<div class="grid"><label>音高　<em id="pv"></em><input id="pitch" type="range" min="-12" max="12" value="5"></label><label>输出音量　<em id="gv"></em><input type="range" id="gain" min="0" max="100" value="25"></label></div>
+<div class="row"><div><button class="sub" data-p="-5">降低 5 半音</button> <button class="sub" data-p="0">不移调</button> <button class="sub" data-p="5">升高 5 半音</button></div><small>切换模型前请停止监听</small></div></section>
+<footer>仅在本机运行 · 默认不录音 · 关闭页面后约 10 秒自动停止。基础模式只改变音高，0 半音会输出原声。</footer></main>
+<script>
+const $=id=>document.getElementById(id), key=location.hash.slice(1);
+let active=false,ai=false,devices=[],lastError='';
+for(let i=0;i<72;i++){let el=document.createElement('i');el.style.height=(9+32*Math.abs(Math.sin(i*.63)*Math.cos(i*.15)))+'px';$('bars').append(el)}
+async function api(cmd,p={}){
+ let r=await fetch('/'+cmd,{method:'POST',headers:{'X-Key':key},body:JSON.stringify(p)});
+ if(!r.ok)throw Error('连接失败，请从启动窗口重新打开页面');
+ let d=await r.json();if(d.failure)throw Error(d.failure);return d
+}
+function show(e){$('err').textContent=e.message||e}
+function fill(id,opts){let el=$(id),v=el.value;el.replaceChildren(...opts.map(([s,k])=>new Option(s,k)));if(opts.some(x=>String(x[1])===v))el.value=v}
+function outputs(){let a=devices.find(d=>String(d.id)===$('input').value);fill('output',devices.filter(d=>d.outputs&&d.host===a?.host).map(d=>[d.name,d.id]));update()}
+function update(){
+ for(let id of ['input','output','model','refresh'])$(id).disabled=active;
+ $('block').disabled=active||!$('model').value;
+ $('go').disabled=!active&&(!$('input').value||!$('output').value||(!ai&&!!$('model').value));
+ $('go').textContent=active?'停止监听':'开始监听';$('go').classList.toggle('on',active)
+}
+async function load(){
+ let d=await api('list');devices=d.devices;ai=d.ai;$('gpu').textContent=d.gpu;
+ fill('input',devices.filter(x=>x.inputs).map(x=>[x.host+' · '+x.name,x.id]));
+ fill('model',[['基础变调 · 无需模型',''],...d.models.map(m=>[m,m])]);
+ $('hint').textContent=ai?'AI 已安装 · 将可信的 RVC .pth 音色放入 models 后刷新。':'基础模式可直接试听。使用 AI 请先运行 Install-AI.cmd，再重新启动。';
+ outputs();show($('output').value?'':'未找到配对设备，请连接麦克风和耳机后重启。')
+}
+function params(){return Object.fromEntries(['input','output','pitch','gain','model','block'].map(id=>[id,$(id).value]))}
+function tune(){let p=params();$('pv').textContent=p.pitch+' 半音';$('gv').textContent=p.gain+'%';if(active)api('tune',p).catch(show)}
+$('input').onchange=outputs;$('model').onchange=update;$('pitch').oninput=$('gain').oninput=tune;
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('pitch').value=b.dataset.p;tune()});
+$('refresh').onclick=()=>load().catch(show);$('folder').onclick=()=>api('folder').catch(show);
+$('report').onclick=()=>api('report',{...params(),host:devices.find(d=>String(d.id)===$('input').value)?.host}).then(()=>$('note').textContent='已保存到程序目录的 report.json').catch(show);
+$('go').onclick=async()=>{show('');lastError='';$('note').textContent='';$('go').disabled=true;try{await api(active?'stop':'start',params())}catch(e){show(e)}};
+async function poll(){
+ try{let s=await api('status');active=s.state!=='待机';update();$('status').textContent=s.state;$('backend').textContent=s.backend;
+ $('ms').textContent=s.ms+' ms';$('drops').textContent=s.drops;
+ let db=20*Math.log10(s.level);$('db').textContent=s.level?db.toFixed(1)+' dBFS':'—';
+ [...$('bars').children].forEach((el,i)=>el.style.background=i<(db+60)*1.2?(i>65?'#ffac87':'#78efce'):'');
+ if(s.error!==lastError){lastError=s.error;show(s.error)}
+ }catch(e){show(e)}finally{setTimeout(poll,250)}
+}
+tune();load().catch(show);poll();
+</script></html>
