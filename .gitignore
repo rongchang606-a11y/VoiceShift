@@ -31,3 +31,4 @@ windows/benchmark.json
 *.flac
 *.pcm
 *.aac
+build/

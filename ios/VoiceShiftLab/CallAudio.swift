@@ -3,7 +3,15 @@ import SwiftUI
 import UIKit
 
 @MainActor
-final class CallAudio: ObservableObject {
+final class CallAudio: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    @Published private(set) var armed = false
+    @Published private(set) var speaking = false
+    @Published private(set) var playback = "未播放"
+    private var scheduled: Task<Void, Never>?
+    private var utterance: AVSpeechUtterance?
+    private var trial = 0
+    private var captureBlocks = 0
+    private var backgroundBlocks = 0
     @Published var target = "FaceTime"
     @Published private(set) var permission = "未检查"
     @Published private(set) var available = false
@@ -20,7 +28,9 @@ final class CallAudio: ObservableObject {
     private var ownsSession = false
     private var observers: [NSObjectProtocol] = []
 
-    init() {
+    override init() {
+        super.init()
+        synth.delegate = self
         refresh()
         let names = [AVAudioSession.microphoneInjectionCapabilitiesChangeNotification,
                      AVAudioSession.routeChangeNotification, AVAudioSession.interruptionNotification,
@@ -40,7 +50,9 @@ final class CallAudio: ObservableObject {
                         self.capturing = false
                         self.captureID = UUID()
                         self.enabled = false
+                        self.cancelTrial()
                         self.synth = AVSpeechSynthesizer()
+                        self.synth.delegate = self
                         self.log("媒体服务重置，请重新授权测试")
                     }
                     self.refresh()
@@ -68,6 +80,7 @@ final class CallAudio: ObservableObject {
         @unknown default: permission = "未知"
         }
         available = session.isMicrophoneInjectionAvailable
+        if !available || permission != "已允许" { cancelTrial() }
         let output = session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ", ")
         route = output.isEmpty ? "无输出" : output
         if before != (permission, available, route) {
@@ -95,13 +108,84 @@ final class CallAudio: ObservableObject {
         } catch { log("设置失败 · " + error.localizedDescription) }
     }
 
+    func schedule() {
+        refresh()
+        guard enabled, available, !armed, !speaking else { return }
+        armed = true
+        playback = "5 秒内切回通话或游戏"
+        log("预约后台测试 · 5 秒后尝试播放")
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        scheduled = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+            catch { return }
+            guard let self, self.armed else { return }
+            self.armed = false
+            let late = ProcessInfo.processInfo.systemUptime - deadline
+            guard late < 1, UIApplication.shared.applicationState == .background else {
+                self.playback = late >= 1 ? "后台任务超时，已跳过" : "未处于后台，已跳过"
+                self.log(self.playback)
+                return
+            }
+            self.say()
+        }
+    }
+
+    private func cancelTrial() {
+        scheduled?.cancel()
+        scheduled = nil
+        if armed || speaking {
+            armed = false
+            speaking = false
+            utterance = nil
+            synth.stopSpeaking(at: .immediate)
+            playback = "测试已取消"
+            log(playback)
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didStart utterance: AVSpeechUtterance) {
+        feedback(utterance, "合成器开始播放", finished: false)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didFinish utterance: AVSpeechUtterance) {
+        feedback(utterance, "合成器播放完成", finished: true)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didCancel utterance: AVSpeechUtterance) {
+        feedback(utterance, "合成器取消播放", finished: true)
+    }
+
+    private nonisolated func feedback(_ item: AVSpeechUtterance, _ text: String, finished: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self, self.utterance === item else { return }
+            self.playback = text
+            let background = UIApplication.shared.applicationState == .background
+            self.log("第 \(self.trial) 次 · \(text) · 后台 \(background)")
+            if finished {
+                self.speaking = false
+                self.utterance = nil
+            }
+        }
+    }
+
     func say() {
         refresh()
-        guard enabled, available, !synth.isSpeaking else { log("注入不可用或正在播放"); return }
+        guard enabled, available, permission == "已允许", !armed, !speaking, !synth.isSpeaking else {
+            playback = "注入不可用或正在播放"
+            log(playback)
+            return
+        }
         let utterance = AVSpeechUtterance(string: "幻声测试，七，三，九。")
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        trial += 1
+        self.utterance = utterance
+        speaking = true
+        playback = "等待合成器响应"
         synth.speak(utterance)
-        log("请求播放 739 · 麦克风测试 \(capturing) · 路由 \(route)")
+        log("第 \(trial) 次 · 请求播放 739 · 麦克风测试 \(capturing) · 路由 \(route)")
     }
 
     func measure() async {
@@ -113,6 +197,8 @@ final class CallAudio: ObservableObject {
         }
         let id = UUID()
         captureID = id
+        captureBlocks = 0
+        backgroundBlocks = 0
         peak = -100
         do {
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers])
@@ -131,6 +217,8 @@ final class CallAudio: ObservableObject {
                 let level = 20 * log10(max(0.00001, Double(maximum)))
                 Task { @MainActor in
                     guard let self, self.captureID == id else { return }
+                    self.captureBlocks += 1
+                    if UIApplication.shared.applicationState == .background { self.backgroundBlocks += 1 }
                     self.peak = max(self.peak, level)
                 }
             }
@@ -151,7 +239,7 @@ final class CallAudio: ObservableObject {
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
         engine = nil
-        if capturing { log("结束采集 · 峰值 \(Int(peak)) dBFS") }
+        if capturing { log("结束采集 · 回调 \(captureBlocks) · 后台处理 \(backgroundBlocks) · 峰值 \(Int(peak)) dBFS") }
         capturing = false
         if ownsSession {
             do {
@@ -163,7 +251,7 @@ final class CallAudio: ObservableObject {
     }
 
     func stopAll() {
-        synth.stopSpeaking(at: .immediate)
+        cancelTrial()
         stopCapture()
         if enabled {
             do {

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   check:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,4 +24,18 @@ jobs:
           xcodebuild -project ios/VoiceShiftLab.xcodeproj
           -scheme VoiceShiftLab -configuration Debug
           -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO build
+          -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO build
+      - name: Compile iPhone target without signing
+        run: >
+          xcodebuild -project ios/VoiceShiftLab.xcodeproj
+          -scheme VoiceShiftLab -configuration Debug
+          -destination 'generic/platform=iOS'
+          -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
+      - name: Launch on iPhone simulator
+        timeout-minutes: 6
+        run: bash tests/launch_simulator.sh build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceShiftLab-preview
+          path: ${{ runner.temp }}/VoiceShiftLab.png
+          retention-days: 7
