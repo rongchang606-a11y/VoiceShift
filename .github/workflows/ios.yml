@@ -56,6 +56,10 @@ jobs:
           path: VoiceShift-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+      - name: Check mono microphone conversion and pitch offline
+        run: |
+          clang -fobjc-arc -framework AVFoundation -framework Foundation -Iios/VoiceShiftLab ios/VoiceShiftLab/AudioGuard.m tests/MonitorCheck.m -o "$RUNNER_TEMP/monitor-check"
+          "$RUNNER_TEMP/monitor-check"
       - name: Package simulator build
         run: |
           app=build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app

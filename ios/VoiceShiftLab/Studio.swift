@@ -1,5 +1,6 @@
 import AVFAudio
 import Foundation
+import Combine
 import Network
 import SwiftUI
 import UIKit
@@ -37,6 +38,25 @@ private final class CaptureRing: @unchecked Sendable {
     }
 }
 
+private let traceFile = FileManager.default.temporaryDirectory.appendingPathComponent("monitor-stage.txt")
+
+private func checkAudio(_ failure: String?) throws {
+    if let failure {
+        throw NSError(domain: "VoiceShift.Audio", code: 1, userInfo: [NSLocalizedDescriptionKey: failure])
+    }
+}
+
+// Render callbacks run outside the main actor. Only touch the capture ring.
+private func toneCapture(_ ring: CaptureRing) -> AVAudioNodeTapBlock {
+    { buffer, _ in
+        let n = Int(buffer.frameLength)
+        if n > 0, let ptr = buffer.floatChannelData?[0] {
+            let take = min(n, 4096)
+            ring.write(ptr.advanced(by: n - take), take)
+        }
+    }
+}
+
 @MainActor
 final class Studio: ObservableObject {
     @Published var remote = false
@@ -54,13 +74,22 @@ final class Studio: ObservableObject {
         didSet { shifter?.pitch = Float(pitch * 100) }
     }
     @Published var gain = 0.2 {
-        didSet { engine?.mainMixerNode.outputVolume = Float(gain) }
+        didSet { mixer?.outputVolume = Float(gain) }
     }
     @Published private(set) var active = false
     @Published private(set) var status = "等待开始"
     @Published private(set) var drops = 0
     @Published private(set) var stats = ""
     private let audio = AVAudioSession.sharedInstance()
+    let previousStage = try? String(contentsOf: traceFile, encoding: .utf8)
+    private var mixer: AVAudioMixerNode?
+    private var details = ""
+    private func stage(_ step: String) {
+        let mode = remote ? "电脑" : "本地 \(style)"
+        let line = "iOS \(UIDevice.current.systemVersion) · \(mode) · \(step) \(details)"
+        try? line.write(to: traceFile, atomically: true, encoding: .utf8)
+    }
+
     private var engine: AVAudioEngine?
     private var ownsAudio = false
     private var player: AVAudioPlayerNode?
@@ -99,7 +128,16 @@ final class Studio: ObservableObject {
         status = "检查麦克风权限…"
         stats = ""
         drops = 0
+        details = ""
+        stage("麦克风授权")
+        guard let usage = Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") as? String,
+              !usage.isEmpty else { stop("安装包缺少麦克风权限说明，请重新安装"); return }
         let allowed = await AVAudioApplication.requestRecordPermission()
+        guard id == epoch else { return }
+        for _ in 0..<15 {
+            guard allowed, id == epoch, UIApplication.shared.applicationState == .inactive else { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
         guard id == epoch else { return }
         guard allowed, UIApplication.shared.applicationState == .active else {
             stop("需要麦克风权限并保持应用在前台"); return
@@ -169,9 +207,11 @@ final class Studio: ObservableObject {
             guard UIApplication.shared.applicationState == .active else {
                 stop("请在前台完成启动"); return
             }
+            stage("配置会话")
             try audio.setCategory(.playAndRecord, mode: .default, options: mixing ? [.mixWithOthers] : [])
-            try audio.setPreferredSampleRate(48000)
-            try audio.setPreferredIOBufferDuration(0.01)
+            try? audio.setPreferredSampleRate(48000)
+            try? audio.setPreferredIOBufferDuration(0.01)
+            stage("激活会话")
             try audio.setActive(true)
             ownsAudio = true
             if mixing {
@@ -186,12 +226,28 @@ final class Studio: ObservableObject {
             }
             guard audio.currentRoute.outputs.contains(where: { [.headphones, .usbAudio].contains($0.portType) })
             else { stop("请连接有线耳机或带耳机的 USB 音频接口，避免回授"); return }
+            details = audio.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")
+            stage("读取硬件格式")
+            guard audio.isInputAvailable, audio.inputNumberOfChannels > 0,
+                  audio.outputNumberOfChannels > 0, audio.sampleRate > 0 else {
+                stop("音频设备未就绪，请检查耳机和麦克风后重试"); return
+            }
             let graph = AVAudioEngine()
             engine = graph
             let input = graph.inputNode
+            let hardware = input.inputFormat(forBus: 0)
             let format = input.outputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else { stop("没有可用的麦克风"); return }
-            graph.mainMixerNode.outputVolume = Float(gain)
+            let output = graph.outputNode.outputFormat(forBus: 0)
+            details += " \(format.sampleRate)Hz×\(format.channelCount) → \(output.sampleRate)Hz×\(output.channelCount)"
+            guard [hardware, format, output].allSatisfy({
+                (8000...192000).contains($0.sampleRate) && $0.channelCount > 0
+            }), hardware.sampleRate == format.sampleRate,
+                format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
+                stop("设备音频格式不可用 · " + details); return
+            }
+            stage("创建混音器")
+            mixer = graph.mainMixerNode
+            mixer?.outputVolume = Float(gain)
             if let wire {
                 guard format.sampleRate == 48000, format.commonFormat == .pcmFormatFloat32,
                       !format.isInterleaved, let mono = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)
@@ -199,7 +255,7 @@ final class Studio: ObservableObject {
                 let node = AVAudioPlayerNode()
                 player = node
                 graph.attach(node)
-                graph.connect(node, to: graph.mainMixerNode, format: mono)
+                try checkAudio(VSConnect(graph, node, graph.mainMixerNode, mono))
                 let ring = CaptureRing()
                 let sink = AVAudioSinkNode { _, frames, list in
                     let buffer = list.pointee.mBuffers
@@ -209,7 +265,7 @@ final class Studio: ObservableObject {
                     return 0
                 }
                 graph.attach(sink)
-                graph.connect(input, to: sink, format: format)
+                try checkAudio(VSConnect(graph, input, sink, format))
                 feeder = Task { [weak self] in
                     while !Task.isCancelled {
                         do { try await Task.sleep(nanoseconds: 5_000_000) } catch { return }
@@ -224,20 +280,30 @@ final class Studio: ObservableObject {
                 }
                 status = "电脑 · " + wire.label + " · \(wire.frames / 48) ms 分块"
             } else {
+                // Convert microphone channels/rate at a mixer boundary before time pitch.
+                guard let fx = AVAudioFormat(standardFormatWithSampleRate: output.sampleRate, channels: 2)
+                else { stop("无法建立变调格式"); return }
+                stage("创建变调器")
+                let adapter = AVAudioMixerNode()
+                graph.attach(adapter)
                 let unit = AVAudioUnitTimePitch()
                 shifter = unit
                 unit.pitch = Float(pitch * 100)
                 graph.attach(unit)
-                graph.connect(input, to: unit, format: format)
+                stage("连接麦克风")
+                try checkAudio(VSConnect(graph, input, adapter, format))
+                stage("连接变调器")
+                try checkAudio(VSConnect(graph, adapter, unit, fx))
                 if style == 0 {
-                    graph.connect(unit, to: graph.mainMixerNode, format: format)
+                    try checkAudio(VSConnect(graph, unit, graph.mainMixerNode, fx))
                 } else {
-                    try attachTone(graph, input, unit, format, id)
+                    try attachTone(graph, input, unit, format, fx, id)
                 }
                 status = "本地变调 · \(Int(format.sampleRate)) Hz"
             }
-            try graph.start()
-            player?.play()
+            stage("启动音频引擎")
+            try checkAudio(VSStart(graph, player))
+            stage("监听运行中")
             if mixing {
                 remaining = 20
                 let end = now + 20
@@ -260,7 +326,7 @@ final class Studio: ObservableObject {
     }
 
     private func attachTone(_ graph: AVAudioEngine, _ input: AVAudioInputNode,
-                            _ unit: AVAudioUnitTimePitch, _ format: AVAudioFormat, _ id: UUID) throws {
+                            _ unit: AVAudioUnitTimePitch, _ format: AVAudioFormat, _ fx: AVAudioFormat, _ id: UUID) throws {
         guard format.sampleRate >= 22050, format.commonFormat == .pcmFormatFloat32,
               !format.isInterleaved, let url = Bundle.main.url(forResource: "Tone", withExtension: "mlmodelc")
         else { throw CocoaError(.fileReadUnsupportedScheme) }
@@ -275,16 +341,10 @@ final class Studio: ObservableObject {
             band.bypass = false
         }
         graph.attach(eq)
-        graph.connect(unit, to: eq, format: format)
-        graph.connect(eq, to: graph.mainMixerNode, format: format)
+        try checkAudio(VSConnect(graph, unit, eq, fx))
+        try checkAudio(VSConnect(graph, eq, graph.mainMixerNode, fx))
         let ring = CaptureRing()
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
-            let n = Int(buffer.frameLength)
-            if let ptr = buffer.floatChannelData?[0] {
-                let take = min(n, 4096)
-                ring.write(ptr.advanced(by: n - take), take)
-            }
-        }
+        try checkAudio(VSInstallTap(input, toneCapture(ring)))
         toneTap = true
         let rate = format.sampleRate
         toneTask = Task { [weak self] in
@@ -363,17 +423,19 @@ final class Studio: ObservableObject {
     }
 
     func stop(_ message: String = "监听已停止") {
+        guard active else { return }
+        active = false
         epoch = UUID()
         watchdog?.cancel()
         watchdog = nil
         link?.cancel()
         link = nil
-        engine?.mainMixerNode.outputVolume = 0
+        mixer?.outputVolume = 0
         deadline?.cancel()
         deadline = nil
         toneTask?.cancel()
         toneTask = nil
-        if toneTap { engine?.inputNode.removeTap(onBus: 0); toneTap = false }
+        mixer = nil
         if mixing {
             calls?.stopAll()
             calls?.log("混入实验停止 · \(message) · 丢弃 \(drops) · EQ 更新 \(toneUpdates)")
@@ -382,8 +444,8 @@ final class Studio: ObservableObject {
         remaining = 0
         feeder?.cancel()
         feeder = nil
-        player?.stop()
-        engine?.stop()
+        if let engine { VSDiscard(engine, toneTap) }
+        toneTap = false
         engine = nil
         player = nil
         shifter = nil
@@ -393,9 +455,12 @@ final class Studio: ObservableObject {
         pending = []
         recent = []
         jitter = 0
-        if ownsAudio { try? audio.setActive(false, options: .notifyOthersOnDeactivation); ownsAudio = false }
+        if ownsAudio {
+            ownsAudio = false
+            try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+        }
         status = message
-        active = false
+        try? FileManager.default.removeItem(at: traceFile)
     }
 }
 
@@ -431,6 +496,9 @@ struct StudioView: View {
                     }
                 }
                 Text(studio.status).font(.headline)
+                if let previous = studio.previousStage {
+                    Text("上次监听未正常结束 · \(previous)").font(.caption).textSelection(.enabled)
+                }
                 if !studio.stats.isEmpty {
                     Text(studio.stats).font(.footnote.monospacedDigit())
                     Text("主动丢弃 \(studio.drops) 块").font(.caption)
@@ -490,7 +558,7 @@ struct StudioView: View {
         .onChange(of: calls.available) { _, available in
             if studio.mixing && !available { studio.stop("当前通话已失去混入能力") }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { note in
             let route = AVAudioSession.sharedInstance().currentRoute.outputs
             let stillWired = route.contains { [.headphones, .usbAudio].contains($0.portType) }
             let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
@@ -498,10 +566,10 @@ struct StudioView: View {
                 studio.stop("音频设备已断开")
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(on: DispatchQueue.main)) { _ in
             if studio.active { studio.stop("音频会话已中断") }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification).receive(on: DispatchQueue.main)) { _ in
             if studio.active { studio.stop("音频服务已重置") }
         }
     }

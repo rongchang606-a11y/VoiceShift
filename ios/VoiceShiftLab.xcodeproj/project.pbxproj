@@ -14,6 +14,7 @@
 		C412F0FB2CDAE554004D0428 /* CallAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C412F0FA2CDAE554004D0428 /* CallAudio.swift */; };
 		C412F0FF2CDAE72D004D0428 /* Probe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C412F0FE2CDAE72D004D0428 /* Probe.swift */; };
 		B212F0FF2CDAE72D004D0428 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B312F0FE2CDAE72D004D0428 /* Studio.swift */; };
+		E612F0FF2CDAE72D004D0428 /* AudioGuard.m in Sources */ = {isa = PBXBuildFile; fileRef = E712F0FE2CDAE72D004D0428 /* AudioGuard.m */; };
 		D412F0FF2CDAE72D004D0428 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D512F0FE2CDAE72D004D0428 /* Pairing.swift */; };
 		D212F0FF2CDAE72D004D0428 /* Tone.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = D312F0FE2CDAE72D004D0428 /* Tone.mlmodel */; };
 		D012F0FF2CDAE72D004D0428 /* ToneControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = D112F0FE2CDAE72D004D0428 /* ToneControl.swift */; };
@@ -32,6 +33,7 @@
 		C412F0FA2CDAE554004D0428 /* CallAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudio.swift; sourceTree = "<group>"; };
 		C412F0FE2CDAE72D004D0428 /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
 		B312F0FE2CDAE72D004D0428 /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		E712F0FE2CDAE72D004D0428 /* AudioGuard.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AudioGuard.m; sourceTree = "<group>"; };
 		D512F0FE2CDAE72D004D0428 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		D312F0FE2CDAE72D004D0428 /* Tone.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = Tone.mlmodel; sourceTree = "<group>"; };
 		D112F0FE2CDAE72D004D0428 /* ToneControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToneControl.swift; sourceTree = "<group>"; };
@@ -85,6 +87,7 @@
 				C412F0FA2CDAE554004D0428 /* CallAudio.swift */,
 				C412F0FE2CDAE72D004D0428 /* Probe.swift */,
 				B312F0FE2CDAE72D004D0428 /* Studio.swift */,
+				E712F0FE2CDAE72D004D0428 /* AudioGuard.m */,
 				D512F0FE2CDAE72D004D0428 /* Pairing.swift */,
 				D312F0FE2CDAE72D004D0428 /* Tone.mlmodel */,
 				D112F0FE2CDAE72D004D0428 /* ToneControl.swift */,
@@ -188,6 +191,7 @@
 				C412F0FB2CDAE554004D0428 /* CallAudio.swift in Sources */,
 				C412F0FF2CDAE72D004D0428 /* Probe.swift in Sources */,
 				B212F0FF2CDAE72D004D0428 /* Studio.swift in Sources */,
+				E612F0FF2CDAE72D004D0428 /* AudioGuard.m in Sources */,
 				D412F0FF2CDAE72D004D0428 /* Pairing.swift in Sources */,
 				D212F0FF2CDAE72D004D0428 /* Tone.mlmodel in Sources */,
 				D012F0FF2CDAE72D004D0428 /* ToneControl.swift in Sources */,
@@ -329,7 +333,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"VoiceShiftLab/Preview Content\"";
 				DEVELOPMENT_TEAM = "";
@@ -347,7 +351,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.1;
+				MARKETING_VERSION = 0.4.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.rongchang606.VoiceShiftLab";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -357,6 +361,7 @@
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = VoiceShiftLab/AudioGuard.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -371,7 +376,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"VoiceShiftLab/Preview Content\"";
 				DEVELOPMENT_TEAM = "";
@@ -389,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.1;
+				MARKETING_VERSION = 0.4.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.rongchang606.VoiceShiftLab";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -399,6 +404,7 @@
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = VoiceShiftLab/AudioGuard.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

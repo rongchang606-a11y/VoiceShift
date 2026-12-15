@@ -62,7 +62,7 @@ final class CallAudio: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     var report: String {
-        (["幻声 V0.4.1 · iOS " + UIDevice.current.systemVersion] + events).joined(separator: "\n")
+        (["幻声 V0.4.2 · iOS " + UIDevice.current.systemVersion] + events).joined(separator: "\n")
     }
 
     func log(_ text: String) {
