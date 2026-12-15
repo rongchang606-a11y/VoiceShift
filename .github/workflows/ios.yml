@@ -8,7 +8,7 @@ on:
         default: true
   push:
     branches: [main]
-    paths: ['ios/**', 'server/**', 'tests/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'tools/package_iphone.py', 'server/**', 'tests/**', '.github/workflows/ios.yml']
 permissions:
   contents: read
 concurrency:
@@ -44,9 +44,18 @@ jobs:
       - name: Compile iPhone target without signing
         run: >
           xcodebuild -project ios/VoiceShiftLab.xcodeproj
-          -scheme VoiceShiftLab -configuration Debug
+          -scheme VoiceShiftLab -configuration Release
           -destination 'generic/platform=iOS'
           -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
+      - name: Package and verify unsigned arm64 IPA
+        run: |
+          python3 tools/package_iphone.py build/device/Build/Products/Release-iphoneos/VoiceShiftLab.app VoiceShift-unsigned.ipa
+      - uses: actions/upload-artifact@v6
+        with:
+          name: iphone-unsigned
+          path: VoiceShift-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
       - name: Package simulator build
         run: |
           app=build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app
