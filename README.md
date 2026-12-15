@@ -1,6 +1,7 @@
-# 幻声 · VoiceShift Lab 0.3
-iPhone 前台耳机试听支持本地变调和 Windows 加密音频往返。电脑端可选择基础 DSP 或已安装的 Applio RVC。通话注入实验仍然只播放测试语音，尚未实现系统麦克风替换。游戏和第三方直播兼容性待真机验证。
+# 幻声 · VoiceShift Lab 0.4
+iPhone 支持离线变调、Core ML 自适应均衡和配对电脑上的 RVC。新增 20 秒通话混入实验，用于验证处理后的声音能否送到对方。系统仍可能同时发送原声。游戏和直播兼容性尚未通过真机验证。
 
+- [V0.4 通话实验与离线模型](docs/LIVE.md)
 - [无手机自测、Windows 服务与 iPhone 试听指南](docs/STREAMING.md)
 - [iOS 工程与真机测试步骤](ios/README.md)
 - [真机对照表与结果判读](docs/DEVICE-TEST.md)

@@ -48,7 +48,10 @@ jobs:
           -destination 'generic/platform=iOS'
           -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
       - name: Package simulator build
-        run: ditto -c -k --keepParent build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app VoiceShiftLab-simulator.zip
+        run: |
+          app=build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app
+          test -d "$app/Tone.mlmodelc"
+          ditto -c -k --keepParent "$app" VoiceShiftLab-simulator.zip
       - uses: actions/upload-artifact@v6
         with:
           name: simulator-build

@@ -71,3 +71,24 @@ struct Wire {
         return (Data(data.dropFirst(4)), Double(micros)/1000)
     }
 }
+
+struct Pairing {
+    let host: String
+    let key: String
+
+    static func isPrivate(_ host: String) -> Bool {
+        let parts = host.components(separatedBy: ".")
+        let ip = parts.compactMap { UInt8($0) }
+        return ip.count == 4 && ip.map({String($0)}) == parts &&
+            (ip[0] == 10 || (ip[0] == 192 && ip[1] == 168) ||
+              (ip[0] == 172 && (16...31).contains(ip[1])))
+    }
+
+    init?(_ text: String) {
+        let values = text.components(separatedBy: "|")
+        guard values.count == 3, values[0] == "VSL3", Self.isPrivate(values[1]),
+              values[2].utf8.count == 32, values[2].allSatisfy({ $0.isHexDigit }) else { return nil }
+        host = values[1]
+        key = values[2]
+    }
+}

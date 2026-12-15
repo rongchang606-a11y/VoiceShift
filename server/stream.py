@@ -1,4 +1,4 @@
-"""Single-client LAN audio processor for VoiceShift 0.3. No recordings."""
+"""Single-client LAN audio processor for VoiceShift 0.4. No recordings."""
 
 import argparse
 import os
@@ -68,6 +68,24 @@ def session(sock, key, processor, block_ms, name):
         seq += 1
 
 
+def pairing_text(host, key):
+    if len(key) != 16 or local(host).startswith("127."):
+        raise ValueError("Expected private network and a 128-bit key")
+    return f"VSL3|{host}|{key.hex()}"
+
+
+def show_qr(host, key):
+    # No file, external QR service or clipboard. Only show on an interactive terminal.
+    if not sys.stdout.isatty() or host.startswith("127."):
+        return
+    import qrcode
+
+    qr = qrcode.QRCode(border=4)
+    qr.add_data(pairing_text(host, key))
+    print("仅在幻声中扫描，切勿分享屏幕或配对码。深色终端扫描效果最佳。")
+    qr.print_ascii(invert=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", type=local, default="127.0.0.1")
@@ -79,6 +97,12 @@ def main():
         "--model", type=Path, help="Trusted RVC checkpoint selected locally"
     )
     parser.add_argument("--block", type=int, choices=(60, 100, 160), default=100)
+    parser.add_argument(
+        "--qr", action="store_true", help="Show a local pairing QR on a dark terminal"
+    )
+    parser.add_argument(
+        "--once", action="store_true", help="Return to launcher after disconnect"
+    )
     args = parser.parse_args()
     if args.model:
         if not args.root or not (args.root / "rvc/realtime/core.py").is_file():
@@ -107,6 +131,8 @@ def main():
             fx = factory()
             print("Ready:", getattr(fx, "name", "CPU"), flush=True)
             key = secrets.token_bytes(16)
+            if args.qr:
+                show_qr(args.bind, key)
             print("Pairing key:", key.hex(), flush=True)
             while True:
                 conn, addr = server.accept()
@@ -121,6 +147,8 @@ def main():
                         print("Session closed:", type(exc).__name__, flush=True)
                     break
             del fx
+            if args.once:
+                return
 
 
 if __name__ == "__main__":

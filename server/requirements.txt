@@ -1,2 +1,3 @@
 numpy>=1.26,<3
 cryptography>=44,<51
+qrcode>=8,<9

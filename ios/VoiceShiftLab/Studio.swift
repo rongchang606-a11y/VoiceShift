@@ -444,7 +444,9 @@ struct StudioView: View {
             }
             Section {
                 LabeledContent("目标场景", value: calls.target)
-                if studio.mixing {
+                if studio.mixing && studio.remaining == 0 {
+                    Text("正在准备混入…")
+                } else if studio.mixing {
                     Text("正在尝试通话混入 · 剩余 \(studio.remaining) 秒").foregroundStyle(.orange)
                 } else {
                     Button("尝试混入变声 · 20 秒") { confirm = true }
@@ -485,9 +487,14 @@ struct StudioView: View {
                 else { studio.stop("已进入后台，停止监听") }
             }
         }
+        .onChange(of: calls.available) { _, available in
+            if studio.mixing && !available { studio.stop("当前通话已失去混入能力") }
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
-            if studio.active, let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-               reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+            let route = AVAudioSession.sharedInstance().currentRoute.outputs
+            let stillWired = route.contains { [.headphones, .usbAudio].contains($0.portType) }
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            if studio.active && (!stillWired || reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue) {
                 studio.stop("音频设备已断开")
             }
         }

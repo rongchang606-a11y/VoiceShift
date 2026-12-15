@@ -28,13 +28,26 @@ def address(prompt):
             print("请输入有效的局域网 IPv4 地址")
 
 
+def voice_choices(fallback, current):
+    choices = [(None, "基础变调 · 20 ms")]
+    if fallback:
+        for directory in ("models", "logs"):
+            choices.extend(
+                (m, str(m.relative_to(fallback)))
+                for m in sorted((fallback / directory).rglob("*.pth"))
+                if m.is_file() and not m.name.startswith(("D_", "G_"))
+            )
+    choices.sort(key=lambda item: item[0] != current)
+    return choices
+
+
 def main():
     os.chdir(HERE)
     os.environ["PYTHONUTF8"] = "1"
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    print("幻声 0.3 · 请在可信 Wi-Fi 中使用。不要分享配对码。")
+    print("幻声 0.4 · 请在可信 Wi-Fi 中使用。不要分享配对码。")
     testing = "--test" in sys.argv
     fallback = HERE.parent
     if testing:
@@ -44,25 +57,7 @@ def main():
     elif not (fallback / "rvc/realtime/core.py").exists():
         text = input("已安装的 VoiceShift 目录（仅基础变调可留空） ").strip().strip('"')
         fallback = Path(text).resolve() if text else None
-    choices = [(None, "基础变调 · 20 ms")]
-    if fallback:
-        for directory in ("models", "logs"):
-            choices.extend(
-                (m, str(m.relative_to(fallback)))
-                for m in sorted((fallback / directory).rglob("*.pth"))
-                if m.is_file() and not m.name.startswith(("D_", "G_"))
-            )
-    model = (
-        None
-        if testing
-        else choose("选择电脑处理方式，只加载可信且已获授权的模型", choices)
-    )
-    command = ["-m", "server.stream"]
-    if model:
-        duration = choose("RVC 分块", [(100, "100 ms"), (60, "60 ms"), (160, "160 ms")])
-        command.extend(
-            ["--root", str(fallback), "--model", str(model), "--block", str(duration)]
-        )
+    command = ["-m", "server.stream", "--qr", "--once"]
     if not testing:
         try:
             print("电脑候选地址", socket.gethostbyname_ex(socket.gethostname())[2])
@@ -75,7 +70,7 @@ def main():
     py = str(engine) if engine and engine.is_file() else sys.executable
     packages = HERE / ".lan-site"
     env = dict(os.environ, PYTHONPATH=str(packages), PYTHONNOUSERSITE="1")
-    check = [py, "-c", "from server.stream import AESGCM, Shift"]
+    check = [py, "-c", "import qrcode; from server.stream import AESGCM, Shift"]
     if subprocess.run(check, env=env, stderr=subprocess.DEVNULL).returncode:
         print("首次运行，正在将缺少的依赖安装到独立目录…")
         uv = fallback / "runtime/Lib/site-packages/bin/uv.exe" if fallback else None
@@ -86,6 +81,7 @@ def main():
         )
         requirements = []
         for name, spec in [
+            ("qrcode", "qrcode>=8,<9"),
             ("numpy", "numpy>=1.26,<3"),
             ("cryptography", "cryptography>=44,<51"),
         ]:
@@ -104,8 +100,30 @@ def main():
         return subprocess.call(
             [py, "-m", "unittest", "discover", "-s", "tests", "-v"], env=env
         )
-    print("连接断开后请读取新码。按 Ctrl+C 退出。")
-    return subprocess.call([py, *command], env=env)
+    print("按 Ctrl+C 退出。断开连接后，可切换音色。")
+    current = None
+    while True:
+        choices = voice_choices(fallback, current)
+        model = choose("选择本次音色，只加载可信且已获授权的模型", choices)
+        params = command.copy()
+        if model:
+            duration = choose(
+                "RVC 分块", [(100, "100 ms"), (60, "60 ms"), (160, "160 ms")]
+            )
+            params.extend(
+                [
+                    "--root",
+                    str(fallback),
+                    "--model",
+                    str(model),
+                    "--block",
+                    str(duration),
+                ]
+            )
+        result = subprocess.call([py, *params], env=env)
+        if result:
+            return result
+        current = model
 
 
 if __name__ == "__main__":
