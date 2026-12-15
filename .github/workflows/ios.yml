@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -19,6 +19,7 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
       - run: xcodebuild -version
+      - run: bash tests/launch_simulator.sh --boot
       - name: Build unsigned simulator app
         run: >
           xcodebuild -project ios/VoiceShiftLab.xcodeproj
@@ -32,7 +33,7 @@ jobs:
           -destination 'generic/platform=iOS'
           -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
       - name: Launch on iPhone simulator
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: bash tests/launch_simulator.sh build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app
       - uses: actions/upload-artifact@v6
         with:
