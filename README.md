@@ -2,6 +2,7 @@
 验证 iPhone 上的通话是否支持添加合成语音，以及同一时间能否访问麦克风。当前没有系统级麦克风替换，也没有把 Windows RVC 接入手机。游戏和第三方直播兼容性待测。
 
 - [iOS 工程与真机测试步骤](ios/README.md)
+- [真机对照表与结果判读](docs/DEVICE-TEST.md)
 - [Windows V0.1 原始适配代码](windows/README.md)，本机修复版尚未合入
 - [本机 Codex 交接](docs/HANDOFF.md)
 
@@ -15,4 +16,4 @@ iPhone 页面填写电脑 IP 后点击测量。仅限 UDP 49321，服务只回�
 协议为 VSL1 四个 ASCII 字节、序号单字节 1 至 20、960 字节零值。相当于 48 kHz 单声道 PCM16 的 10 ms 负载。这里只测包往返，不采集语音，不计算 AI 或通话总延迟。该探针不提供身份认证，不能直接改为传输真人语音。
 
 ## 检查
-在仓库根目录执行 python -m unittest discover -s tests -v。macOS Actions 在 main 的相关文件变动时运行同一套测试并构建未签名模拟器目标。请通过 Actions 日志确认编译状态。
+在仓库根目录执行 python -m unittest discover -s tests -v。macOS Actions 在 main 的相关文件变动时运行同一套测试并编译模拟器和未签名 iPhone 目标，再启动模拟器并保存首屏截图。可在 [Actions](https://github.com/rongchang606-a11y/VoiceShift/actions/workflows/ios.yml) 查看日志和下载最近 7 天的预览。未签名的真机构建无法直接安装。

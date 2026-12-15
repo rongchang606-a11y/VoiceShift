@@ -11,10 +11,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
@@ -34,7 +34,7 @@ jobs:
       - name: Launch on iPhone simulator
         timeout-minutes: 6
         run: bash tests/launch_simulator.sh build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: VoiceShiftLab-preview
           path: ${{ runner.temp }}/VoiceShiftLab.png
