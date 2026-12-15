@@ -32,3 +32,4 @@ windows/benchmark.json
 *.pcm
 *.aac
 build/
+.lan-site/

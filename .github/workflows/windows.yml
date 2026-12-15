@@ -1,0 +1,22 @@
+name: Windows LAN
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['server/**', 'windows/**', 'tests/**', 'launcher.py', 'Start-LAN.cmd', 'SelfTest.cmd', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r server/requirements.txt
+      - run: python launcher.py --test
+      - run: python -m compileall launcher.py server windows
