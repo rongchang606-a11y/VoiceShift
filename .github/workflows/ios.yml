@@ -1,17 +1,22 @@
 name: VoiceShift Lab
 on:
   workflow_dispatch:
+    inputs:
+      launch:
+        description: Launch a simulator and capture the first screen
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths: ['ios/**', 'server/**', 'tests/**', '.github/workflows/ios.yml']
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -19,7 +24,6 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
       - run: xcodebuild -version
-      - run: bash tests/launch_simulator.sh --boot
       - name: Build unsigned simulator app
         run: >
           xcodebuild -project ios/VoiceShiftLab.xcodeproj
@@ -32,9 +36,28 @@ jobs:
           -scheme VoiceShiftLab -configuration Debug
           -destination 'generic/platform=iOS'
           -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
-      - name: Launch on iPhone simulator
-        timeout-minutes: 10
-        run: bash tests/launch_simulator.sh build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app
+      - name: Package simulator build
+        run: ditto -c -k --keepParent build/simulator/Build/Products/Debug-iphonesimulator/VoiceShiftLab.app VoiceShiftLab-simulator.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: simulator-build
+          path: VoiceShiftLab-simulator.zip
+          retention-days: 7
+  launch:
+    if: github.event_name == 'workflow_dispatch' && inputs.launch
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: simulator-build
+      - run: ditto -x -k VoiceShiftLab-simulator.zip .
+      - run: bash tests/launch_simulator.sh --boot
+      - run: bash tests/launch_simulator.sh VoiceShiftLab.app
       - uses: actions/upload-artifact@v6
         with:
           name: VoiceShiftLab-preview

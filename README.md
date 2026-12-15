@@ -16,4 +16,4 @@ iPhone 页面填写电脑 IP 后点击测量。仅限 UDP 49321，服务只回�
 协议为 VSL1 四个 ASCII 字节、序号单字节 1 至 20、960 字节零值。相当于 48 kHz 单声道 PCM16 的 10 ms 负载。这里只测包往返，不采集语音，不计算 AI 或通话总延迟。该探针不提供身份认证，不能直接改为传输真人语音。
 
 ## 检查
-在仓库根目录执行 python -m unittest discover -s tests -v。macOS Actions 在 main 的相关文件变动时运行同一套测试并编译模拟器和未签名 iPhone 目标，再启动模拟器并保存首屏截图。可在 [Actions](https://github.com/rongchang606-a11y/VoiceShift/actions/workflows/ios.yml) 查看日志和下载最近 7 天的预览。未签名的真机构建无法直接安装。
+在仓库根目录执行 python -m unittest discover -s tests -v。macOS Actions 在 main 的相关文件变动时运行同一套测试并编译模拟器和未签名 iPhone 目标，保存可在 Mac 的 iOS 模拟器中安装的构建包。手动触发工作流并勾选 launch 时会另起一台机器启动模拟器并保存首屏截图。可在 [Actions](https://github.com/rongchang606-a11y/VoiceShift/actions/workflows/ios.yml) 查看日志和下载保留 7 天的构建产物。未签名的真机构建无法直接安装。
